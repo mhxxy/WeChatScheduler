@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#124e41">
+<title>微信定时助手</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#eff4f1;color:#142f28;font:16px/1.55 system-ui,"Microsoft YaHei",sans-serif}
+main{max-width:760px;margin:auto;padding:0 16px 60px}
+header{background:#124e41;color:white;padding:24px 20px 38px;margin-bottom:-22px}
+header div{max-width:725px;margin:auto;display:flex;align-items:center;justify-content:space-between}
+h1,h2,p{margin:0}h1{font-size:22px;letter-spacing:1px}h2{font-size:18px}
+button,a{font:inherit;cursor:pointer;color:#0c644f;border:1px solid #c9ded7;padding:10px 14px;background:white;border-radius:11px;display:inline-block;text-decoration:none;text-align:center;font-weight:600}
+button:disabled{opacity:.5;cursor:default}
+header button{background:transparent;color:#cff6e6;font-size:14px;border:0}
+.card{background:white;padding:20px;margin-bottom:14px;border-radius:17px;box-shadow:0 3px 13px #13493609}
+.flex{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.flex>*{flex-grow:1}
+.primary{color:white;background:#087457;border-color:#087457;width:100%;margin-top:16px}
+small,.note{font-size:14px;color:#526a62;display:block;margin:6px 0 12px;overflow-wrap:anywhere}
+label{display:block;font-size:14px;font-weight:600;margin:15px 0 6px}
+input,textarea,select{min-width:0;width:100%;max-width:100%;display:block;font:inherit;color:#142f28;background:#f5f8f6;border:1px solid #dbe6df;border-radius:10px;padding:11px;min-height:46px;appearance:none}
+select{appearance:auto}
+input:focus,textarea:focus,select:focus{outline:2px solid #39b68c}
+input[type=checkbox]{display:inline;appearance:auto;min-height:0;width:18px;height:18px;vertical-align:middle;accent-color:#087457}
+nav{background:#dfeae5;display:flex;padding:4px;margin:14px 0;border-radius:13px}
+nav button{flex:1;background:transparent;border:0;font-size:15px;color:#46635a}
+nav .active{background:white;color:#075b46;box-shadow:0 2px 5px #1233}
+#badge{font-size:13px;border-radius:20px;padding:4px 10px;flex:none;color:#89500d;background:#fff3d9}
+#badge.ok{color:#07634a;background:#def5e8}
+#feedback{position:sticky;top:8px;z-index:1;background:#143d33;color:white;padding:12px 16px;border-radius:12px;margin:10px 0;overflow-wrap:anywhere}
+#feedback:empty{display:none}
+#preview{white-space:pre-line;background:#edf7f2;color:#144c3d;font-size:15px;border-radius:12px;padding:14px;margin-top:14px;overflow-wrap:anywhere}
+.row{padding:14px 0;border-bottom:1px solid #e1eae6;overflow-wrap:anywhere}
+.row button{font-size:14px;padding:7px 12px;color:#a93d2f;margin-right:8px}
+#check,#refresh{font-size:14px;padding:6px 10px;flex:none}
+[hidden]{display:none!important}
+@media(max-width:365px){.card{padding:14px}main{padding:0 10px 40px}button,a{padding:9px 10px;font-size:15px}}
+</style>
+<script src="/nacl.js" defer></script>
+<script src="/app.js" defer></script>
+</head>
+<body>
+<header><div><h1>微信定时助手</h1><button id="logout" hidden>断开连接</button></div></header>
+<main>
+<section id="intro" class="card"><h2>已连接电脑，正在验证配对…</h2><p class="note">如长时间停留在这里，请允许浏览器使用 JavaScript 和本地网络，并用系统相机重新扫码，在 Safari 或 Chrome 中打开。</p></section>
+<div id="feedback" role="status"></div>
+<div id="controls" hidden>
+<section class="card">
+<div class="flex"><h2>电脑版微信</h2><span id="badge">正在检查</span></div>
+<p id="detail" class="note">请保持助手窗口运行，发送时保持电脑解锁。</p>
+<div class="flex" id="login"><button id="launch">在电脑打开微信</button><a href="weixin://" id="weixin">打开手机微信 ↗</a></div>
+<p id="tip" class="note">请用手机微信扫描电脑上微信官方窗口中的登录码，或在手机上确认。跳转无响应时请手动打开微信。</p>
+<button id="probe">重新检测</button>
+</section>
+<nav><button id="new" class="active">新建任务</button><button id="history">任务记录</button></nav>
+<section id="compose" class="card">
+<div class="flex"><h2>收件人</h2><button id="check">核对会话</button></div>
+<label for="target">好友昵称、备注或群聊全名</label>
+<input id="target" autocomplete="off" maxlength="120" placeholder="填写微信聊天顶部显示的名称">
+<small>无备注时填完整昵称。有同名好友时，建议先设置唯一备注。核对会话只会打开电脑微信。</small>
+<label for="mode">提醒方式</label>
+<select id="mode"><option value="normal">好友或群聊</option><option value="mention">群内 @ 一位成员</option><option value="rotate">按周轮换 @ 成员</option></select>
+<div id="single" hidden><label for="mention">群成员完整昵称</label><input id="mention" maxlength="100" placeholder="例如 小林"></div>
+<div id="rotation" hidden><label for="members">轮换顺序 · 每行一位群昵称</label><textarea id="members" rows="3" maxlength="2000"></textarea>
+<label><input id="cycle" type="checkbox"> 轮完后重新开始</label></div>
+<label for="message">消息正文</label><input id="message" placeholder="输入一行文字" maxlength="1000" autocomplete="off">
+<button id="sendNow" class="primary">立即发送</button>
+<small id="nowNote">仅发送一次，不使用下方的定时设置。</small>
+<h2>定时计划</h2>
+<div id="rule"><label for="repeat">重复规则</label><select id="repeat">
+<option value="once">仅一次</option><option value="minutely">每分钟</option><option value="hourly">每小时</option><option value="daily">每天</option><option value="weekly">每周</option><option value="monthly">每月</option><option value="cron">Cron 表达式</option></select></div>
+<div id="timing"><label for="when">首次发送 · 北京时间</label><input id="when" type="datetime-local">
+<label><input id="soon" type="checkbox"> 尽快发送（下次队列检查）</label></div>
+<div id="expression" hidden><label for="cron">分 时 日 月 周 · 北京时间</label><input id="cron" value="0 9 * * 1-5" maxlength="100"><small>例如 0 9 * * 1-5 表示周一至周五上午 9 点。</small></div>
+<div id="preview" hidden></div>
+<button class="primary" id="submit">预览定时计划</button>
+</section>
+<section id="records" class="card" hidden><div class="flex"><h2>任务记录</h2><button id="refresh">刷新</button></div>
+<small>北京时间 · 优先显示待发任务，最多 150 条</small><div id="jobs"></div></section>
+<small>手机只管理计划，消息由电脑上的微信发送。断开手机不会取消已创建的任务。</small>
+</div>
+</main>
+</body></html>

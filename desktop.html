@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none';">
+<title>微信定时助手</title>
+<style>/*STYLE*/</style>
+</head>
+<body>
+<header><div class="wrap bar">
+  <div class="brand">
+    <svg width="37" height="37" viewBox="0 0 40 40"><defs><linearGradient id="logo" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#1ac694"/><stop offset="1" stop-color="#009469"/></linearGradient></defs><rect width="40" height="40" rx="12" fill="url(#logo)"/><path fill="white" d="M7 19a13 12 0 1 1 8 11L8 32l2-6Q7 23 7 19"/><path d="M20 12v8l5 3" fill="none" stroke="#07a979" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    微信定时助手
+  </div>
+  <div class="row topActions">
+    <button id="connect" class="flat"><i class="dot"></i><span id="connection">检测微信中</span><span id="route"></span><i data-icon="down"></i></button>
+    <div class="vr"></div>
+    <button id="phone" class="flat"><i data-icon="phone"></i>手机配对<span id="paired" hidden></span></button>
+  </div>
+</div></header>
+<main class="wrap">
+ <section class="card compose">
+  <div class="line"><h1><i data-icon="edit"></i>新建消息</h1><button class="flat subtle small" id="reset"><i data-icon="reset"></i>重置</button></div>
+  <div class="switch" id="modes">
+    <button id="fixed" aria-pressed="true"><i data-icon="user"></i>固定收件人</button>
+    <button id="rotate" aria-pressed="false"><i data-icon="repeat"></i>按周轮换</button>
+  </div>
+  <div class="field">
+    <label for="target" id="targetTitle">收件人</label>
+    <div class="group"><div class="input"><i data-icon="search"></i><input id="target" maxlength="120" placeholder="好友昵称、备注或群聊全名" autocomplete="off"></div>
+    <button class="light" id="check" data-op>核对会话</button></div>
+  </div>
+  <div class="field" id="single">
+    <label for="mention">群成员<span>选填</span></label>
+    <div class="input"><i data-icon="at"></i><input id="mention" maxlength="100" placeholder="输入要提醒的群昵称" autocomplete="off"></div>
+  </div>
+  <div class="field" id="many" hidden>
+    <div class="line"><label for="members">轮换名单<span>每行一位</span></label>
+    <label class="tick"><input type="checkbox" id="cycle">循环名单</label></div>
+    <textarea id="members" rows="2" maxlength="2000" placeholder="按提醒顺序填写至少两位群昵称"></textarea>
+  </div>
+  <div class="field grow">
+    <label for="message">消息内容</label>
+    <div class="textInput"><textarea rows="2" id="message" placeholder="输入要发送的消息…" maxlength="1000"></textarea>
+    <span id="count">0 / 1000</span></div>
+  </div>
+  <div class="field timing">
+   <div class="line"><label id="scheduleTitle" for="when">发送时间</label><div class="row"><button class="flat" id="presets">常用时间<i data-icon="down"></i></button><label class="tick" id="asap"><input type="checkbox" id="soon">尽快执行</label></div></div>
+   <div class="group">
+    <div class="input" id="dateInput"><input type="datetime-local" id="when" required></div>
+    <div class="input" hidden id="cronInput"><input id="cron" value="0 9 * * 1-5" maxlength="100" aria-label="Cron 表达式"></div>
+    <div id="freq" class="input"><select id="repeat" aria-label="重复频率"><option value="once">仅一次</option><option value="minutely">每分钟</option><option value="hourly">每小时</option><option value="daily">每天</option><option value="weekly">每周</option><option value="monthly">每月</option><option value="cron">Cron</option></select><i data-icon="down"></i></div>
+   </div>
+  </div>
+  <div class="group actions">
+    <button class="outline" id="send" data-op><i data-icon="send"></i>立即发送</button>
+    <button class="primary" id="create" data-op><i data-icon="plus"></i><span>添加定时任务</span></button>
+  </div>
+ </section>
+ <div class="right">
+  <section class="hero">
+    <svg class="flight" viewBox="0 0 380 166" aria-hidden="true" fill="none">
+      <defs>
+       <linearGradient id="p1" x1="30%" y1="0%" x2="87%" y2="88%"><stop stop-color="#8defc4"/><stop offset=".46" stop-color="#34d99d"/><stop offset="1" stop-color="#00a777"/></linearGradient>
+       <linearGradient id="p2" x1="76%" y1="13%" x2="35%" y2="78%"><stop stop-color="#15b989"/><stop offset="1" stop-color="#047956"/></linearGradient>
+       <linearGradient id="p3" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#fbfffd"/><stop offset="1" stop-color="#b8f7df"/></linearGradient>
+       <filter id="shadow" x="-50%" y="-50%" width="200%" height="200%"><feDropShadow dx="0" dy="10" stdDeviation="7" flood-color="#0d9a70" flood-opacity=".2"/></filter>
+      </defs>
+      <circle cx="312" cy="94" r="125" stroke="#fff" opacity=".48"/><circle cx="312" cy="94" r="100" stroke="#fff" opacity=".55"/>
+      <path d="M15 150C68 150 183 63 131 66S94 165 225 82" stroke="#53bf9e" stroke-dasharray="5 6" stroke-linecap="round" stroke-width="2"/>
+      <g fill="white" opacity=".85"><path d="M70 57h61a11 11 0 0 0-12-10 17 17 0 0 0-32-2A14 14 0 0 0 70 57Z"/><path d="M302 134h86v-11c-8-18-23-21-34-12-13-15-32-7-35 7-9-1-17 7-17 16Z"/></g>
+      <g class="plane" filter="url(#shadow)">
+        <path d="M176 67 321 27 226 89Z" fill="url(#p3)"/>
+        <path d="m176 67 50 22-1 7-48-23Z" fill="#73daba"/>
+        <path d="M225 89 321 27l-80 95Z" fill="url(#p2)"/>
+        <path d="M241 122 248 90l73-63Z" fill="#068260"/>
+        <path d="M239 84 321 27l-31 101-51-36Z" fill="url(#p2)"/>
+        <path d="M239 84 321 27l-31 93Z" fill="url(#p1)"/>
+        <path d="M176 67 321 27 225 89" stroke="white" stroke-width="1.5" stroke-linejoin="round"/>
+      </g>
+      <path d="M166 15v14m-7-7h14m161 58v10m-5-5h10" stroke="#4fc69e" stroke-linecap="round" stroke-width="3"/>
+      <circle cx="201" cy="133" r="3" fill="#75d9b9"/><circle cx="354" cy="46" r="4" fill="#fff"/>
+    </svg>
+    <div class="heroText"><div class="row"><i data-icon="clock"></i>发送预览<span class="zone">北京时间</span></div>
+    <div class="next"><strong id="hour">--:--</strong><span id="day"></span></div>
+    <button class="flat" id="details"><span id="upcoming">正在计算时间</span><i data-icon="right"></i></button></div>
+  </section>
+  <section class="card history">
+    <div class="line histHead"><h2><i data-icon="history"></i>任务记录</h2>
+     <div class="input search"><i data-icon="search"></i><input type="search" placeholder="搜索会话或消息" id="search" aria-label="搜索任务"></div>
+    </div>
+    <div class="tabs" id="tabs"></div>
+    <div class="table" id="table">
+      <div class="tr th"><span>会话</span><span>消息内容</span><span>发送时间</span><span>状态</span><span></span></div>
+      <div id="rows"></div>
+      <div id="empty" hidden></div>
+    </div>
+    <div class="bottom"><span id="total"></span><div class="row"><button class="pager" id="prev" aria-label="上一页"><i data-icon="left"></i></button><span id="page"></span><button class="pager" id="next" aria-label="下一页"><i data-icon="right"></i></button></div></div>
+  </section>
+ </div>
+</main>
+<dialog id="panel"><div class="line modalTitle"><h2 id="heading"></h2><button class="flat close" aria-label="关闭" id="close"><i data-icon="x"></i></button></div><div id="body"></div></dialog>
+<dialog id="confirm"><h2 id="question"></h2><div id="summary"></div><div class="group"><button class="outline" id="no">返回</button><button class="primary" id="yes">确认</button></div></dialog>
+<div id="toast" role="status" hidden></div>
+<script>/*APP*/</script>
+</body></html>
