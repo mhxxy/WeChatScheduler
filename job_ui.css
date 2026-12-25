@@ -1,0 +1,33 @@
+.toolsDialog{width:min(468px,94vw);max-height:93vh;overflow:auto;margin:auto;background:#fff;color:#182e36;padding:22px 24px;border:none;border-radius:18px;box-shadow:0 12px 60px #13283524}
+.toolsDialog::backdrop{background:#10272f52;backdrop-filter:blur(3px)}
+.toolHeading,.cronExample,.cronReadout{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.toolHeading h2{margin:0;font-size:18px;font-weight:650}
+.toolClose{border:0;background:transparent;font-size:23px;line-height:1;width:32px;height:32px;border-radius:100%;padding:0;color:#557076}
+.toolClose:hover{background:#eef7f5}
+.toolHint{font-size:13px;color:#526775;margin:10px 0 14px;line-height:1.7}
+.toolsDialog h3{font-size:14px;margin:16px 0 5px}
+.cronReadout{color:#496975;background:transparent;padding:0 1px;border:0;font-size:13px;width:100%;font-weight:400}
+.cronReadout span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.cronReadout b{color:#00845c;font-weight:550;flex:none}
+.savedCron{margin-top:10px}
+.cronGrid{border:1px solid #e0eae9;border-radius:11px;overflow:hidden;font-size:13px}
+.cronGrid>div{display:grid;grid-template-columns:15% 16% 24% 1fr;padding:10px;align-items:center;gap:4px;border-bottom:1px solid #edf1f4;overflow-wrap:anywhere}
+.cronGrid>div:first-child{background:#f4f8f9;color:#617580}
+.cronGrid>div:last-child{border:0}
+.toolsDialog code,#cron,#editCron{font-family:Consolas,monospace;font-variant-numeric:tabular-nums}
+.toolsDialog code{background:#e7f8f2;padding:2px 5px;color:#006847;border-radius:5px;font-size:14px;width:fit-content}
+.cronLegend{display:grid;grid-template-columns:1fr 1fr;gap:10px;font-size:13px}
+.cronLegend code{margin-right:6px}
+.cronExample{background:white;color:#254448;width:100%;padding:9px 0;border:0;border-radius:0;font-size:13px;text-align:left;white-space:normal}
+.cronExample:hover{color:#00845c}
+.cronExample code{flex-shrink:0}
+.toolsDialog label{display:block;font-size:13px;color:#405962;margin:12px 0}
+.toolsDialog input,.toolsDialog select,.pageSizes{display:block;appearance:auto;height:40px;line-height:normal;border:1px solid #d9e4e7;background:white;border-radius:9px;margin:5px 0 0;padding:0 10px;color:#203a44;width:100%;font-size:14px;outline:none;font-weight:400}
+.toolsDialog input:focus,.toolsDialog select:focus,.pageSizes:focus{border-color:#00976b;box-shadow:0 0 0 3px #00996e18}
+.toolsDialog .primary{width:100%;margin-top:13px;height:42px}
+.toolsDialog input[readonly],.toolsDialog select:disabled{background:#f4f6f7;color:#6a8088}
+#releaseBinding{font-size:13px;background:transparent;border:none;color:#00845c;padding:0}
+.editResult{overflow-wrap:anywhere;background:#eaf8f3;color:#096e51;padding:12px 15px;font-size:14px;line-height:1.7;white-space:pre-wrap;border-radius:10px}
+.editResult.bad{background:#fff3e8;color:#8e4718}
+.pageSizes{width:auto;margin:0;padding:0 7px;height:30px;border-radius:7px;font-size:13px}
+@media(max-width:470px){.toolsDialog{padding:16px}.toolsDialog input,.toolsDialog select{font-size:16px}.cronGrid>div{grid-template-columns:14% 16% 21% 1fr;padding:8px 6px}.cronReadout{margin:9px 0}.cronExample{gap:6px}.cronExample code{font-size:12px}}

@@ -14,16 +14,45 @@ public static class WeChatScreen {
     [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] static extern bool ClientToScreen(IntPtr h, ref POINT p);
     [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern bool PostMessage(IntPtr h, int msg, IntPtr w, IntPtr l);
+    [StructLayout(LayoutKind.Sequential)] struct PLACEMENT {
+        public int Length, Flags, Show; public POINT Min, Max; public RECT Normal;
+    }
+    [DllImport("user32.dll")] static extern bool GetWindowPlacement(IntPtr h,ref PLACEMENT placement);
+    // Per-request process. Pin the visibility state so a transition during a
+    // check cannot redirect input. No ShowWindow or foreground fallback here.
+    static IntPtr passive;
+    static bool wasVisible, wasIconic;
+    public static bool BindPassive(IntPtr h,uint pid) {
+        uint owner;
+        GetWindowThreadProcessId(h,out owner);
+        if(h==IntPtr.Zero || owner!=pid || pid==0) return false;
+        passive=h; wasVisible=IsWindowVisible(h); wasIconic=IsIconic(h);
+        return Background(h,pid);
+    }
+    public static bool FrameRect(IntPtr h, out RECT rect) {
+        if(!GetWindowRect(h,out rect)) return false;
+        if(!IsIconic(h)) return true;
+        // Minimized windows have a tiny shell rectangle. Keep the actual origin
+        // for local coordinates, using the normal dimensions for PrintWindow.
+        PLACEMENT p=new PLACEMENT();
+        p.Length=Marshal.SizeOf(p);
+        if(!GetWindowPlacement(h,ref p)) return false;
+        rect.Right=rect.Left+p.Normal.Right-p.Normal.Left;
+        rect.Bottom=rect.Top+p.Normal.Bottom-p.Normal.Top;
+        return rect.Right>rect.Left && rect.Bottom>rect.Top;
+    }
     public static bool Background(IntPtr h, uint pid) {
         uint owner, active;
         GetWindowThreadProcessId(h, out owner);
         GetWindowThreadProcessId(GetForegroundWindow(), out active);
-        return owner == pid && active != 0 && active != pid && IsWindowVisible(h) && !IsIconic(h);
+        if (owner!=pid || active==0 || active==pid || pid==0) return false;
+        if (h==passive) return IsWindowVisible(h)==wasVisible && IsIconic(h)==wasIconic;
+        return IsWindowVisible(h) && !IsIconic(h);
     }
     public static bool LocalClick(IntPtr h, uint pid, int screenX, int screenY) {
         POINT origin = new POINT();
         RECT bounds;
-        if (!Background(h,pid) || !ClientToScreen(h,ref origin) || !GetWindowRect(h,out bounds) ||
+        if (!Background(h,pid) || !ClientToScreen(h,ref origin) || !FrameRect(h,out bounds) ||
             screenX < origin.X || screenY < origin.Y || screenX >= bounds.Right || screenY >= bounds.Bottom) return false;
         IntPtr point = new IntPtr(((screenY-origin.Y)<<16) | (screenX-origin.X));
         return PostMessage(h,0x200,IntPtr.Zero,point) && PostMessage(h,0x201,new IntPtr(1),point)
@@ -50,16 +79,34 @@ public static class WeChatScreen {
     }
     [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr window);
     [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr window, out RECT rect);
-    [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr window, IntPtr device, uint flags);
+    public static uint CaptureFlags=2;
+    [DllImport("user32.dll",EntryPoint="PrintWindow")] static extern bool Capture(IntPtr window, IntPtr device, uint flags);
+    public static bool PrintWindow(IntPtr window, IntPtr device, uint flags) {
+        // Let Windows marshal the rendering request across process boundaries.
+        // A raw device context must not be posted to another process.
+        return Capture(window,device,window==passive?CaptureFlags:flags);
+    }
+    public static bool HasDetail(System.Drawing.Bitmap image) {
+        int low=765, high=0;
+        for (int y=14;y<image.Height-14;y+=6)
+            for (int x=14;x<image.Width-14;x+=6) {
+                var c=image.GetPixel(x,y);
+                int level=c.R+c.G+c.B;
+                low=Math.Min(low,level);
+                high=Math.Max(high,level);
+                if (high-low>=36) return true;
+            }
+        return false;
+    }
     [DllImport("user32.dll")] public static extern IntPtr WindowFromPoint(POINT point);
     [DllImport("user32.dll")] public static extern IntPtr GetAncestor(IntPtr window, uint flags);
     [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);
     private delegate bool WindowCallback(IntPtr window, IntPtr data);
     [DllImport("user32.dll")] private static extern bool EnumWindows(WindowCallback callback, IntPtr data);
-    [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr window);
+    [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr window);
     [DllImport("user32.dll", CharSet=CharSet.Unicode)] private static extern int GetWindowText(IntPtr window, System.Text.StringBuilder text, int length);
     [DllImport("user32.dll", CharSet=CharSet.Unicode)] private static extern int GetClassName(IntPtr window, System.Text.StringBuilder text, int length);
-    public static IntPtr[] TrayWindows(uint process) {
+    public static IntPtr[] TrayWindows(uint process, bool controlsOnly) {
         var windows = new System.Collections.Generic.List<IntPtr>();
         EnumWindows(delegate(IntPtr w, IntPtr data) {
             uint owner;
@@ -67,32 +114,88 @@ public static class WeChatScreen {
             if (owner != process || IsWindowVisible(w)) return true;
             var name = new System.Text.StringBuilder(128);
             GetClassName(w, name, 128);
-            if (!name.ToString().EndsWith("QWindowIcon")) return true;
+            if (name.ToString()!="mmui::MainWindow" && !name.ToString().EndsWith("QWindowIcon")) return true;
             var title = new System.Text.StringBuilder(128);
             GetWindowText(w, title, 128);
-            string t = title.ToString();
-            if (t != "微信" && t != "Weixin" && t != "WeChat") return true;
+            string t = title.ToString().TrimStart('\x7f',' ');
+            bool knownMain=name.ToString()=="mmui::MainWindow";
+            if (t != "微信" && t != "Weixin" && t != "WeChat" && !(controlsOnly && knownMain && t.Length==0))
+                return true;
+            // A hidden native main window can lose its drawable bounds while
+            // retaining a usable automation tree. Do not use it for OCR.
+            if (controlsOnly && knownMain) { windows.Add(w); return true; }
             RECT r = new RECT();
             double scale = GetDpiForWindow(w) / 96.0;
-            if (scale > 0 && GetWindowRect(w, out r) && r.Right-r.Left >= 540*scale && r.Bottom-r.Top >= 480*scale)
+            if (scale > 0 && FrameRect(w, out r) && r.Right-r.Left >= 540*scale && r.Bottom-r.Top >= 480*scale)
                 windows.Add(w);
             return true;
         }, IntPtr.Zero);
         return windows.ToArray();
     }
+    // Process.MainWindowHandle may refer to a separate conversation after
+    // minimizing the main window. Never infer a recipient from that handle.
+    public static IntPtr[] MinimizedClients(uint process) {
+        var clients=new System.Collections.Generic.List<IntPtr>();
+        foreach(var h in VisibleWindows(process)) {
+            if(!IsIconic(h) || GetWindow(h,4)!=IntPtr.Zero || (WindowStyle(h,-20)&0x80)!=0) continue;
+            var cls=new System.Text.StringBuilder(128);
+            GetClassName(h,cls,128);
+            if(cls.ToString()!="mmui::MainWindow" &&
+               !System.Text.RegularExpressions.Regex.IsMatch(cls.ToString(),@"^Qt[0-9A-Za-z_]*QWindowIcon$")) continue;
+            var caption=new System.Text.StringBuilder(128);
+            GetWindowText(h,caption,128);
+            var label=caption.ToString().TrimStart('\x7f',' ');
+            if(label=="微信" || label=="Weixin" || label=="WeChat") clients.Add(h);
+        }
+        return clients.ToArray();
+    }
     public static IntPtr[] VisibleWindows(uint process) {
+        return ProcessWindows(process,true);
+    }
+    public static IntPtr[] ProcessWindows(uint process, bool onlyVisible) {
         var windows = new System.Collections.Generic.List<IntPtr>();
         EnumWindows(delegate(IntPtr candidate, IntPtr data) {
             uint owner;
             GetWindowThreadProcessId(candidate, out owner);
-            if (owner == process && IsWindowVisible(candidate)) windows.Add(candidate);
+            if (owner == process && (!onlyVisible || IsWindowVisible(candidate))) windows.Add(candidate);
             return true;
         }, IntPtr.Zero);
         return windows.ToArray();
     }
     [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr window);
+    [DllImport("user32.dll")] static extern bool IsWindowEnabled(IntPtr window);
+    [DllImport("user32.dll", EntryPoint="GetWindowLongW")] static extern int WindowStyle(IntPtr h, int index);
+    [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int w, int height, uint flags);
+    [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr h, uint cmd);
+    // Change Z order only. No activation, showing, hiding, moving, resizing
+    // or changing the owner's order. This is never called for a tray window.
+    public static bool StayBehind(IntPtr h,uint pid) {
+        return h==passive && wasVisible && !wasIconic && IsWindowEnabled(h)
+            && (WindowStyle(h,-20)&8)==0 && GetWindow(h,4)==IntPtr.Zero
+            && Background(h,pid) && SetWindowPos(h,new IntPtr(1),0,0,0,0,0x0213);
+    }
+    public static string StayState(IntPtr h,uint pid) {
+        uint owner, active;
+        GetWindowThreadProcessId(h,out owner);
+        GetWindowThreadProcessId(GetForegroundWindow(),out active);
+        if (owner!=pid || pid==0) return "unknown";
+        if (!IsWindowVisible(h)) return "tray";
+        if (IsIconic(h)) return "minimized";
+        if (active==0 || active==pid) return "using";
+        if (!IsWindowEnabled(h) || (WindowStyle(h,-20)&8)!=0 || GetWindow(h,4)!=IntPtr.Zero) return "blocked";
+        return "available";
+    }
+    // Only the desktop's explicit minimize or verified tray check may call this after a
+    // successful page check. Never show an already hidden window.
+    public static bool MinimizeForTest(IntPtr h, uint pid) {
+        // Never minimize while the desktop is losing its active window. The
+        // shell could hand focus to the window being minimized in that gap.
+        IntPtr other=GetForegroundWindow();
+        return other!=IntPtr.Zero && other!=h && h==passive && wasVisible && !wasIconic && IsWindowEnabled(h)
+            && (WindowStyle(h,-20)&8)==0 && (WindowStyle(h,-16)&0x20000)!=0
+            && Background(h,pid) && GetForegroundWindow()==other && ShowWindowAsync(h,7);
+    }
     [DllImport("user32.dll")] public static extern bool ShowWindowAsync(IntPtr window, int command);
-    [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int cx, int cy, uint flags);
     [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
     [DllImport("user32.dll")] public static extern bool GetLastInputInfo(ref LASTINPUTINFO info);
     [DllImport("user32.dll")] public static extern uint GetClipboardSequenceNumber();
@@ -125,6 +228,62 @@ public static class WeChatScreen {
     }
     private static bool BubbleGreen(System.Drawing.Color color) {
         return color.G > 180 && color.G > color.R + 42 && color.G > color.B + 30;
+    }
+    public static bool Unread(System.Drawing.Bitmap frame, int y, double s) {
+        // Only inspect the upper right corner of this row's avatar.
+        int red=0;
+        for(int x=(int)(108*s);x<(int)(128*s);x++)
+            for(int j=(int)((y-20)*s);j<(int)((y-1)*s);j++) {
+                var c=frame.GetPixel(x,j);
+                if(c.R>210 && c.G<110 && c.B<120 && c.R>c.G+110) red++;
+            }
+        return red>=22*s*s;
+    }
+    static bool IncomingSurface(System.Drawing.Color c,bool gray) {
+        if(!gray) return c.R>=251 && c.G>=251 && c.B>=251;
+        return c.G>=225 && c.G<=242 && Math.Abs(c.R-c.G)<=6 && Math.Abs(c.B-c.G)<=6;
+    }
+    public static System.Drawing.Rectangle Incoming(System.Drawing.Bitmap frame, double s) {
+        return Incoming(frame,s,0);
+    }
+    public static System.Drawing.Rectangle Incoming(System.Drawing.Bitmap frame, double s, int offset) {
+        // Both light layouts have a left margin, a solid bottom edge and
+        // left padding. Check both colours at each row, newest message first.
+        var empty=System.Drawing.Rectangle.Empty;
+        int limit=frame.Height-(int)((offset==0?172:158)*s), min=frame.Height-(int)(277*s);
+        int start=(int)((301-offset)*s),max=(int)((354-offset)*s);
+        for(int y=limit;y>min;y--) {
+            if(BubbleRow(frame,frame.Width-(int)(100*s),y,s)) return empty;
+            for(int tone=0;tone<=1;tone++) {
+            bool gray=tone==1;
+            int x=start;
+            while(x<max && !IncomingSurface(frame.GetPixel(x,y),gray)) x++;
+            if(x>=max || x==start) continue;
+            int end=x;
+            while(end<frame.Width-(int)(60*s) && IncomingSurface(frame.GetPixel(end,y),gray)) end++;
+            if(end-x<22*s) continue;
+            int top=y,probe=x+(int)(5*s);
+            while(top>y-110*s && IncomingSurface(frame.GetPixel(probe,top-1),gray)) top--;
+            if(y-top<24*s || y-top>98*s) continue;
+            int mid=(top+y)/2;
+            int left=probe;
+            while(left>start && IncomingSurface(frame.GetPixel(left-1,mid),gray)) left--;
+            if(left==start || left>max) continue;
+            int right=probe,baseY=y-(int)(5*s);
+            while(right<frame.Width-(int)(60*s) && IncomingSurface(frame.GetPixel(right,baseY),gray)) right++;
+            if(right-left<26*s || right>=frame.Width-(int)(60*s)) continue;
+            if(gray) {
+                // Do not mistake a divider, a whole gray background or a
+                // cropped card for text. Check the lighter margins on all sides.
+                int gap=(int)(4*s),center=(left+right)/2;
+                int expected=frame.GetPixel(probe,baseY).G+6;
+                if(frame.GetPixel(center,y+gap).G<expected || frame.GetPixel(center,top-gap).G<expected ||
+                   frame.GetPixel(left-gap,baseY).G<expected || frame.GetPixel(right+gap,baseY).G<expected) continue;
+            }
+            return System.Drawing.Rectangle.FromLTRB(left,top,right,y+1);
+            }
+        }
+        return empty;
     }
     private static bool BubbleRow(System.Drawing.Bitmap frame, int right, int y, double scale) {
         int green = 0;
@@ -228,17 +387,21 @@ function Click-Point([int]$X, [int]$Y, [switch]$AllowSearchPopup, [IntPtr]$Expec
 }
 
 function Read-Zone([int]$X, [int]$Y, [int]$Width, [int]$Height, [switch]$OnScreen,
-                   [int]$Zoom = 2, [double]$Gain = 3.2, [double]$Bias = -2.0) {
+                   [int]$Zoom = 2, [double]$Gain = 3.2, [double]$Bias = -2.0, [ref]$Snapshot,
+                   [Drawing.Bitmap]$Frame) {
     $pixelWidth = [int]($Width * $scale)
     $pixelHeight = [int]($Height * $scale)
-    $source = [System.Drawing.Bitmap]::new(($rect.Right - $rect.Left), ($rect.Bottom - $rect.Top))
+    $source = [System.Drawing.Bitmap]::new(($rect.Right - $rect.Left), ($rect.Bottom - $rect.Top),[Drawing.Imaging.PixelFormat]::Format32bppRgb)
     $bitmap = [System.Drawing.Bitmap]::new($Width * $Zoom, $Height * $Zoom)
     $capture = [System.Drawing.Graphics]::FromImage($source)
     $resize = [System.Drawing.Graphics]::FromImage($bitmap)
     $contrast = [System.Drawing.Imaging.ImageAttributes]::new()
     try {
         $captured = $false
-        if (-not $OnScreen) {
+        if ($Frame) {
+            $capture.DrawImageUnscaled($Frame,0,0)
+            $captured=$true
+        } elseif (-not $OnScreen) {
             $device = $capture.GetHdc()
             try { $captured = [WeChatScreen]::PrintWindow($handle, $device, 2) }
             finally { $capture.ReleaseHdc($device) }
@@ -250,6 +413,15 @@ function Read-Zone([int]$X, [int]$Y, [int]$Width, [int]$Height, [switch]$OnScree
         }
         $resize.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
         $area = [System.Drawing.Rectangle]::new([int]($X * $scale), [int]($Y * $scale), $pixelWidth, $pixelHeight)
+        if ($Snapshot) {
+            # Only export the header, from the very frame used for OCR.
+            $crop=$source.Clone($area,[Drawing.Imaging.PixelFormat]::Format24bppRgb)
+            $stream=[IO.MemoryStream]::new()
+            try {
+                $crop.Save($stream,[Drawing.Imaging.ImageFormat]::Png)
+                $Snapshot.Value=$stream.ToArray()
+            } finally { $stream.Dispose(); $crop.Dispose() }
+        }
         $destination = [System.Drawing.Rectangle]::new(0, 0, $bitmap.Width, $bitmap.Height)
         $matrix = [System.Drawing.Imaging.ColorMatrix]::new()
         $matrix.Matrix00 = $matrix.Matrix11 = $matrix.Matrix22 = $Gain
@@ -261,9 +433,11 @@ function Read-Zone([int]$X, [int]$Y, [int]$Width, [int]$Height, [switch]$OnScree
         foreach ($line in $result.Lines) {
             $first = $line.Words | Select-Object -First 1
             if ($null -ne $first) {
+                $lastBox = ($line.Words | Select-Object -Last 1).BoundingRect
                 [pscustomobject]@{
                     Text = $line.Text -creplace '(?<=[\p{IsCJKUnifiedIdeographs}])\s+(?=[\p{IsCJKUnifiedIdeographs}])', ''
                     X = $X + [int]($first.BoundingRect.X / $Zoom + 3)
+                    Right = $X + [int](($lastBox.X + $lastBox.Width) / $Zoom)
                     Y = $Y + [int](($first.BoundingRect.Y + $first.BoundingRect.Height / 2) / $Zoom)
                 }
             }
@@ -272,6 +446,21 @@ function Read-Zone([int]$X, [int]$Y, [int]$Width, [int]$Height, [switch]$OnScree
 }
 
 function Confirm-Chat([string]$Target) {
+    if ($request.link) {
+        Assert-LinkPage $request.link
+        return
+    }
+    if ($request.autoKind) {
+        Assert-ReplyTitle $Target $request.autoKind
+        return
+    }
+    if ($request.titleKey) {
+        $actual=Get-CurrentTitle -Query $Target -AllowGroup
+        if ($actual.titleKey -cne $request.titleKey -or $actual.target -cne $Target) {
+            throw '当前聊天标题与选取时不一致。请打开原会话，或重新读取并确认标题。'
+        }
+        return
+    }
     $titleRegex = '^' + [regex]::Escape($Target) + '(?:\s*[(（]\d+[)）])?$'
     $header = @(Read-Zone 250 33 ([Math]::Min(340, $width - 255)) 45 | Where-Object { $_.Text -cmatch $titleRegex })
     if ($header.Count -ne 1) { throw '未能通过微信聊天标题精确核对收件人。' }
@@ -287,15 +476,21 @@ function Get-OutgoingBubble {
         if (-not $ok) { return }
         $bubble = [WeChatScreen]::LastBubble($frame, $scale)
         if ($bubble.IsEmpty) { return }
-        $textImage = [System.Drawing.Bitmap]::new($bubble.Width * 3, $bubble.Height * 3)
-        $paint = [System.Drawing.Graphics]::FromImage($textImage)
-        try {
-            $paint.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
-            $paint.DrawImage($frame, [System.Drawing.Rectangle]::new(0, 0, $textImage.Width, $textImage.Height),
-                             $bubble, [System.Drawing.GraphicsUnit]::Pixel)
-            $result = Read-ImageText $textImage
-            return ($result.Text -replace '\s', '')
-        } finally { $paint.Dispose(); $textImage.Dispose() }
+        # Small Chinese bubbles can return no glyphs at a single scale.
+        # Reread the same pixels, never submit another time to get a receipt.
+        foreach ($factor in @(3,2,4,5,1)) {
+            if ($bubble.Width*$factor -gt 4096) { continue }
+            $textImage = [System.Drawing.Bitmap]::new($bubble.Width * $factor, $bubble.Height * $factor)
+            $paint = [System.Drawing.Graphics]::FromImage($textImage)
+            try {
+                $paint.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
+                $paint.DrawImage($frame, [System.Drawing.Rectangle]::new(0, 0, $textImage.Width, $textImage.Height),
+                                 $bubble, [System.Drawing.GraphicsUnit]::Pixel)
+                $result = Read-ImageText $textImage
+                $value=$result.Text -replace '\s', ''
+                if ($value) { return $value }
+            } finally { $paint.Dispose(); $textImage.Dispose() }
+        }
     } finally { $graphics.Dispose(); $frame.Dispose() }
 }
 
@@ -519,39 +714,125 @@ function Read-Composer([string]$Target, [int]$Y) {
 }
 
 $sendAttempted = $false
-$minimizeAfter = $false
 try {
     $request = [Console]::ReadLine() | ConvertFrom-Json
+    if ($request.mode -eq 'mainTray') {
+        . (Join-Path $PSScriptRoot 'wechat_link.ps1')
+        Invoke-MainTray
+        exit 0
+    }
+    if ($request.mode -eq 'inspect') { $request.background=$true }
+    if ($request.link -or $request.linkedInbox) {
+        if (-not $request.background) { throw '独立会话仅允许后台操作。' }
+        if ($request.mode -ne 'link' -or $request.operation -notin @('recover','release','forget')) {
+            $ocr = [Windows.Media.Ocr.OcrEngine]::TryCreateFromUserProfileLanguages()
+        }
+        . (Join-Path $PSScriptRoot 'wechat_link.ps1')
+        Invoke-LinkCommand
+        exit 0
+    }
+    $trayCheck=$request.mode -eq 'check' -and $request.background -and -not $request.titleKey -and -not $request.mention
+    $selectedPreview=$request.background -and $request.selectedPreview -and $request.titleKey -and
+        -not $request.mention -and $request.mode -in @('check','recheck')
+    $controlsOnly=[bool]($request.instantProbe -or $request.instantWindow -or $trayCheck -or $selectedPreview)
     $processes = @(Get-Process -Name Weixin -ErrorAction SilentlyContinue)
+    if ($request.mode -eq 'probe') {
+        if (-not $processes.Count) { '电脑版微信未启动。可先管理任务。'; exit 2 }
+        '微信运行中。执行任务时再核对登录状态和收件人。'
+        exit 0
+    }
     $windows = @($processes | Where-Object {
-        $_.MainWindowHandle -ne 0 -and $_.MainWindowTitle -cin @('微信', 'Weixin', 'WeChat')
+        $_.MainWindowHandle -ne 0 -and ($_.MainWindowTitle -creplace '^[\x7f ]+','') -cin @('微信', 'Weixin', 'WeChat')
     })
+    if ($request.background -and -not $windows.Count) {
+        $windows=@(foreach ($process in $processes) {
+            foreach ($hwnd in [WeChatScreen]::MinimizedClients($process.Id)) {
+                [pscustomobject]@{Id=$process.Id; MainWindowHandle=$hwnd}
+            }
+        })
+    }
     $hidden = @(foreach ($process in $processes) {
-        foreach ($hwnd in [WeChatScreen]::TrayWindows($process.Id)) {
+        foreach ($hwnd in [WeChatScreen]::TrayWindows($process.Id,$controlsOnly)) {
             [pscustomobject]@{Id=$process.Id; MainWindowHandle=$hwnd}
         }
     })
     if ($hidden.Count -gt 0) {
         $windows += $hidden
     }
+    if ($request.manualMain) {
+        if (-not $request.background -or $request.mode -notin @('current','send') -or
+            $request.mention -or $request.autoKind -or $request.instantWindow -or $request.resident) {
+            throw '主窗口只允许本次核对或立即发送。'
+        }
+        # The process default HWND can refer to a detached chat. Require
+        # exactly one real, visible, non-iconic client instead of using it.
+        . (Join-Path $PSScriptRoot 'wechat_link.ps1')
+        $windows=@(foreach ($process in $processes) {
+            foreach ($hwnd in [WeChatScreen]::VisibleWindows($process.Id)) {
+                if (-not [WeChatScreen]::IsIconic($hwnd) -and [ChatBinding]::MainWindow($hwnd,$process.Id)) {
+                    [pscustomobject]@{Id=$process.Id;MainWindowHandle=$hwnd}
+                }
+            }
+        })
+        if ($windows.Count -ne 1) {
+            throw '没有唯一可见的微信主窗口。请在主窗口选中目标聊天，保持打开并切回助手。'
+        }
+        if ($request.mode -eq 'send' -and (-not $request.immediate -or -not $request.titleKey -or
+            $windows[0].Id -ne $request.manualMain.pid -or $windows[0].MainWindowHandle.ToInt64() -ne $request.manualMain.hwnd)) {
+            throw '微信主窗口已变化，本次未发送。'
+        }
+    }
     if ($windows.Count -gt 1) {
         $chatWindows = @($windows | Where-Object {
             $r = [WeChatScreen+RECT]::new()
             $hwnd = [IntPtr]$_.MainWindowHandle
             $dpi = [WeChatScreen]::GetDpiForWindow($hwnd) / 96.0
-            [WeChatScreen]::GetWindowRect($hwnd, [ref]$r) -and
-                (($r.Right - $r.Left) -ge (540 * $dpi) -or [WeChatScreen]::IsIconic($hwnd))
+            $dpi -gt 0 -and [WeChatScreen]::FrameRect($hwnd, [ref]$r) -and
+                ($r.Right - $r.Left) -ge (540 * $dpi)
         })
         if ($chatWindows.Count -eq 1) { $windows = $chatWindows }
-        else { '微信打开了多个窗口，请关闭多余登录窗口并只保留一个聊天主窗口。'; exit 2 }
-    }
-    if ($windows.Count -eq 1 -and $windows[0].MainWindowHandle -in @($hidden | ForEach-Object MainWindowHandle)) {
-        if ($request.background -or $request.mode -notin @('open','check','send')) {
-            '微信正在运行，聊天窗口已隐藏。请点击「打开微信」恢复原窗口。'
-            exit 2
+        elseif ($controlsOnly -and $windows.Count -eq $hidden.Count -and
+                @($hidden.Id | Select-Object -Unique).Count -eq 1) {
+            # Several hidden Qt windows can have the same generic caption.
+            # No one of them qualifies by size or order. Require a unique
+            # match in the accessible client trees of the same process.
+            $processes=@($processes | Where-Object {$_.Id -eq $hidden[0].Id})
+            $windows=@()
         }
-        $null = [WeChatScreen]::ShowWindowAsync([IntPtr]$windows[0].MainWindowHandle, 5)
-        Start-Sleep -Milliseconds 400
+        else { '无法确定唯一的微信会话窗口，本次未操作。'; exit 2 }
+    }
+    $noVisibleMain=$windows.Count -eq 0 -or -not [WeChatScreen]::IsWindowVisible([IntPtr]$windows[0].MainWindowHandle)
+    $minimizedMain=$windows.Count -eq 1 -and -not $noVisibleMain -and
+        [WeChatScreen]::IsIconic([IntPtr]$windows[0].MainWindowHandle)
+    if ($selectedPreview -and $processes.Count -and $noVisibleMain) {
+        # A previous screenshot is not proof of a hidden recipient. Ask the
+        # caller to obtain an independent, single-use preview; never send here.
+        '{"hiddenSelection":true}'
+        exit 0
+    }
+    if ($request.trayOnly -and ((-not $noVisibleMain -and -not $minimizedMain) -or -not $processes.Count)) {
+        throw '微信窗口状态已变化，请重新核对。'
+    }
+    # Only an interactive preview or chat check can discover unbound windows.
+    # Confirmation is exclusive: even if the main window has since changed
+    # state, never let that request fall through to the ordinary sender.
+    if ($request.instantWindow -or ($request.trayOnly -and $minimizedMain) -or ($controlsOnly -and $processes.Count -and
+        ($windows.Count -eq 0 -or -not [WeChatScreen]::IsWindowVisible([IntPtr]$windows[0].MainWindowHandle)))) {
+        . (Join-Path $PSScriptRoot 'wechat_link.ps1')
+        . (Join-Path $PSScriptRoot 'wechat_instant.ps1')
+        Invoke-Instant
+        exit 0
+    }
+    if ($request.instantProbe -and $request.exactOnly -and $request.mode -eq 'lookup' -and $windows.Count -eq 1) {
+        # Leave the existing non-tray route for exact-only recipients intact.
+        '{"exactOnly":true}'
+        exit 0
+    }
+    if (-not $request.background -and $windows.Count -eq 1 -and
+        -not [WeChatScreen]::IsWindowVisible([IntPtr]$windows[0].MainWindowHandle)) {
+        '微信已收进托盘。请双击系统托盘的微信图标，看到聊天后切回助手。'
+        if ($request.mode -eq 'open') { exit 0 }
+        exit 2
     }
     if ($request.mode -eq 'open') {
         if ($windows.Count -eq 0) {
@@ -572,23 +853,28 @@ try {
             '电脑版微信未启动。请在「登录与测试」打开微信并登录。'
             exit 2
         }
-        '请打开已登录的电脑版微信主窗口，并保持窗口打开。'
+        '微信正在运行，暂时无法读取会话，已保持窗口原状。'
         exit 2
     }
     $handle = [IntPtr]$windows[0].MainWindowHandle
-    if ($request.background -and [WeChatScreen]::IsIconic($handle)) {
-        if ($request.mode -eq 'probe') {
-            '检测到最小化的微信，执行时将在其他窗口后方核对登录状态。'
-            exit 0
-        }
-        $minimizeAfter = [WeChatScreen]::ShowWindowAsync($handle,4)
-        Start-Sleep -Milliseconds 100
-        if (-not $minimizeAfter -or -not [WeChatScreen]::Background($handle,$windows[0].Id) -or
-            -not [WeChatScreen]::SetWindowPos($handle,[IntPtr]1,0,0,0,0,0x613)) {
-            '暂时无法在后台读取最小化的微信，请还原微信窗口后切回其他应用。'
+    $stayCheck=$request.background -and $request.resident -and $request.mode -eq 'inspect' -and $request.stayCheck
+    function Write-StayReport([string]$Phase) {
+        @{state=$Phase;handle=$handle.ToInt64();pid=$windows[0].Id} | ConvertTo-Json -Compress
+    }
+    if ($stayCheck) {
+        $phase=[WeChatScreen]::StayState($handle,$windows[0].Id)
+        if ($phase -ne 'available') { Write-StayReport $phase; exit 0 }
+    }
+    if ($request.manualMain -and (-not [WeChatScreen]::IsWindowVisible($handle) -or [WeChatScreen]::IsIconic($handle))) {
+        throw '微信主窗口已隐藏或最小化，未操作。'
+    }
+    if ($request.background -and -not [WeChatScreen]::BindPassive($handle,$windows[0].Id)) {
+        if ([WeChatScreen]::GetForegroundWindow() -eq [IntPtr]::Zero) {
+            'Windows 暂无活动窗口。请保持电脑解锁，切回任意其他应用。'
             exit 2
         }
-        Start-Sleep -Milliseconds 400
+        '微信正在使用或窗口状态已变化，已暂停后台操作。'
+        exit 2
     }
     if (-not $request.background -and $request.mode -in @('send', 'check')) {
         $minimumIdle = if ($request.immediate) { 1200 } else { 3500 }
@@ -615,21 +901,74 @@ try {
         }
     }
     $rect = [WeChatScreen+RECT]::new()
-    if (-not [WeChatScreen]::GetWindowRect($handle, [ref]$rect)) { throw '无法取得微信窗口尺寸。' }
+    if (-not [WeChatScreen]::FrameRect($handle, [ref]$rect)) { throw '无法取得微信窗口尺寸。' }
     $scale = [WeChatScreen]::GetDpiForWindow($handle) / 96.0
     $width = [int](($rect.Right - $rect.Left) / $scale)
     $height = [int](($rect.Bottom - $rect.Top) / $scale)
     if ($width -lt 540 -and $height -lt 680) {
-        '请在电脑版微信扫码或用手机确认登录，完成后保持聊天主窗口打开。'
+        '微信运行中，暂时无法核对聊天页。若尚未登录，请在微信中完成登录。'
         exit 2
     }
     if ($width -lt 680 -or $height -lt 600) { throw '微信窗口偏小，请扩大到至少 680×600。' }
-    $search = @(Read-Zone 67 37 136 38 | Where-Object { $_.Text -cmatch '^(?:Q\s*)?(?:搜索|搜尋|Search)$' })
-    if ($search.Count -ne 1) {
+    if ($request.background) {
+        . (Join-Path $PSScriptRoot 'wechat_background.ps1')
+        $readable=Test-BackgroundPage
+        if ($request.resident -and -not $request.minimize -and $readable -and
+            [WeChatScreen]::StayState($handle,$windows[0].Id) -eq 'available') {
+            Assert-Background
+            $lowered=[WeChatScreen]::StayBehind($handle,$windows[0].Id)
+            if ($lowered) {
+                Start-Sleep -Milliseconds 160
+                Assert-Background
+                $readable=Test-BackgroundPage
+            }
+        }
+        if ($stayCheck) {
+            if (-not $readable) { Write-StayReport 'unreadable' }
+            elseif (-not $lowered) { Write-StayReport 'blocked' }
+            else { Write-StayReport 'ready' }
+            exit 0
+        }
+        if ($request.mode -eq 'inspect' -and $request.minimize) {
+            Test-MinimizedPage $readable
+            exit 0
+        }
+        if ($request.mode -eq 'inspect') {
+            Get-PassiveReport $readable
+            exit 0
+        }
+        if (-not $readable) {
+            Assert-Background
+            if ($request.manualMain) {throw '主窗口聊天页暂时不可读。请关闭资料卡，选中目标聊天后切回助手。'}
+            # Windows can return only the collapsed title strip. Do not treat
+            # that as a chat. Only interactive checks may propose a new route.
+            if ($minimizedMain -and $selectedPreview) {
+                '{"hiddenSelection":true}'
+                exit 0
+            }
+            if ($minimizedMain -and ($request.instantProbe -or $trayCheck) -and (Test-ControlRoute $request)) {
+                . (Join-Path $PSScriptRoot 'wechat_link.ps1')
+                . (Join-Path $PSScriptRoot 'wechat_instant.ps1')
+                Invoke-Instant
+                exit 0
+            }
+            if (Test-ControlRoute $request) {
+                try { $controls=Get-ChatControls $request.target -Preview:($request.mode -eq 'lookup') }
+                catch {
+                    (Get-PageFailure)+' '+$_.Exception.Message+(Get-PageHelp)
+                    exit 2
+                }
+                $reply=Invoke-ControlRoute $controls
+                $reply
+                exit 0
+            }
+            (Get-PageFailure)+' 本次操作需要核对聊天画面。'+(Get-PageHelp)
+            exit 2
+        }
+    } elseif (@(Read-Zone 67 37 136 38 | Where-Object { $_.Text -cmatch '^(?:Q\s*)?(?:搜索|搜尋|Search)$' }).Count -ne 1) {
         '无法在微信窗口核对搜索框，请先回到微信聊天页并关闭搜索。'
         exit 2
     }
-    if ($request.mode -eq 'probe') { '微信聊天窗口已就绪。'; exit 0 }
     if ($request.mode -eq 'verify') {
         Confirm-Chat $request.target
         if ((Get-OutgoingBubble) -ceq ($request.message -replace '\s', '')) {
@@ -641,7 +980,9 @@ try {
     }
 
     if ($request.background) {
-        . (Join-Path $PSScriptRoot 'wechat_background.ps1')
+        if ($request.mode -eq 'inbox' -or $request.autoKind) {
+            . (Join-Path $PSScriptRoot 'wechat_inbox.ps1')
+        }
         Invoke-Background
         throw '后台操作未完成。'
     }
@@ -701,8 +1042,4 @@ try {
     $_.Exception.Message
     if ($sendAttempted) { exit 4 }
     exit 3
-} finally {
-    if ($minimizeAfter -and [WeChatScreen]::Background($handle,$windows[0].Id)) {
-        $null=[WeChatScreen]::ShowWindowAsync($handle,7)
-    }
 }

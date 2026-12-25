@@ -1,13 +1,18 @@
 # -*- mode: python ; coding: utf-8 -*-
 from pathlib import Path
+import runpy
 from importlib.metadata import distribution
 
 base = Path(SPECPATH)
 assets = [(str(base / item), ".") for item in (
     "wechat_desktop.ps1", "wechat_vision.ps1", "wechat_background.ps1", "wechat_scheduler.ps1",
     "mobile.html", "mobile.js", "desktop.html", "desktop.js", "desktop.css",
+    "reply.js", "reply.css", "wechat_inbox.ps1", "QuietControls.cs", "job_ui.css", "job_ui.js", "wechat_link.ps1",
+    "wechat_instant.ps1", "LegacyChat.cs", "independent.css", "independent.js",
 )]
 assets.append((str(base / "vendor"), "vendor"))
+build_host = runpy.run_path(str(base / "web_build.py"))["build"]
+assets.extend((str(file), "web-host") for file in build_host(base, Path(workpath) / "web-host"))
 for package in ("segno", "PyNaCl", "cffi", "pywebview", "pythonnet", "clr_loader", "bottle"):
     dist = distribution(package)
     for file in dist.files:

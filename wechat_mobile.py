@@ -16,6 +16,7 @@ from nacl.secret import SecretBox
 import segno
 
 import wechat_agent as agent
+from wechat_instant import Tickets
 
 NETWORKS = tuple(map(ipaddress.ip_network, ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"]))
 LAN_PORT = 47826
@@ -50,7 +51,29 @@ def stamp(ts):
     return datetime.fromtimestamp(ts, agent.CHINA).strftime("%Y-%m-%d %H:%M")
 
 
-def fields(data):
+def job_view(row, *, phone=False):
+    view = dict(row, target=agent.chat_name(row), due=stamp(row["due"]),
+                version=agent.job_version(row), canSend=agent.can_send_now(row),
+                editable=row["status"] in ("pending","failed","canceled"))
+    if phone and not view["canSend"]:
+        view["message"] = ""
+    return view
+
+
+def change_record(action, data, ensure_worker=None):
+    changes = None
+    if action == "edit":
+        changes, _ = fields(data)
+        changes.update(title_key=data.get("titleKey",""),unbind=data.get("unbind") is True,
+                       firstDue=data.get("firstDue"))
+    elif action != "delete":
+        raise ValueError("未知记录操作。")
+    if data.get("confirmed") is not True:
+        raise ValueError("请确认本次修改。")
+    return agent.change_job(data.get("id"),data.get("version"),changes,ensure_worker)
+
+
+def fields(data, *, channel_db=None):
     def field(name, limit):
         value = data.get(name, "")
         if not isinstance(value, str) or len(value) > limit:
@@ -68,6 +91,15 @@ def fields(data):
     when, cron = field("time", 20), field("cron", 100)
     member = "" if rotation is not None else agent.normalize_mention(field("mention", 100))
     due, interval, expression = agent.schedule_start(when, repeat, cron)
+    if expression and type(data.get("id")) is int:
+        if channel_db is not None:
+            row = channel_db.execute("SELECT * FROM jobs WHERE id=?", (data["id"],)).fetchone()
+        else:
+            with closing(agent.database()) as conn:
+                row = conn.execute("SELECT * FROM jobs WHERE id=?", (data["id"],)).fetchone()
+            if not row or data.get("version") != agent.job_version(row):
+                raise ValueError("任务已变化，请刷新后重试。")
+            due = agent.edit_due(row, due, expression)
     preview = [(due, member)]
     if rotation is not None:
         preview = agent.weekly_slots(due, rotation)
@@ -85,7 +117,10 @@ def encode(raw):
 
 
 class Controller:
-    def __init__(self, ip, create, launch, port=0):
+    def __init__(self, ip, create, launch, port=0, *, replies=None, ensure_worker=None):
+        self.ensure_worker = ensure_worker
+        self._tickets = Tickets()
+        self.replies = replies
         if ip not in addresses() and ip != "127.0.0.1":
             raise ValueError("请选择本机的局域网地址。")
         self.create, self.launch = create, launch
@@ -98,8 +133,10 @@ class Controller:
         self.created = {}
         self.immediate = {}
         self.closed = False
-        self.files = {"/": (agent.RESOURCES / "mobile.html").read_bytes(),
-                      "/app.js": (agent.RESOURCES / "mobile.js").read_bytes(),
+        self.files = {"/": (agent.RESOURCES / "mobile.html").read_bytes().replace(
+                          b"/*JOBS*/",(agent.RESOURCES / "job_ui.css").read_bytes()).replace(
+                          b"/*REPLY*/",(agent.RESOURCES / "reply.css").read_bytes()),
+                      "/app.js": b"\n".join((agent.RESOURCES / js).read_bytes() for js in ("job_ui.js","reply.js","mobile.js")),
                       "/nacl.js": (agent.RESOURCES / "vendor/nacl-fast.min.js").read_bytes()}
         if not port and ip != "127.0.0.1":
             port = LAN_PORT
@@ -166,16 +203,24 @@ class Controller:
 
     def dispatch(self, data):
         action = data.get("action")
+        if action == "replies" and self.replies:
+            return self.replies(data)
         if action == "login":
             return {"info": self.launch()}
         if action == "status":
             code, info = agent.desktop({"mode": "probe"})
             return {"ready": code == 0, "info": info, "background": agent.background_enabled()}
+        if action == "prepare":
+            return agent.prepare_from_ui(data,self._tickets)
+        if action == "lookup":
+            controls=data.get("allowControls") is True and agent.background_enabled()
+            return agent.current_chat(data.get("target",""),lookup=True,allow_controls=controls,discover=controls)
         if action == "check":
             name = data.get("target")
             if not isinstance(name, str) or len(name) > 120:
                 raise ValueError("请输入完整昵称、备注或群聊全名。")
-            code, info = agent.check_chat(name.strip(), bool(data.get("group")))
+            code, info = agent.check_chat(name.strip(), bool(data.get("group")),
+                                          **({"title_key":data["titleKey"]} if data.get("titleKey") else {}))
             return {"error" if code else "info": info}
         if action == "preview":
             config, preview = fields(data)
@@ -185,16 +230,18 @@ class Controller:
             if not isinstance(key, str) or len(key) != 22 or self.closed:
                 raise ValueError("请重新确认发送。")
             if key not in self.immediate:
+                auth = {"instant":self._tickets, "ticket":data["trayTicket"]} if "trayTicket" in data else {}
                 if "id" in data:
                     if type(data["id"]) is not int:
                         raise ValueError("请刷新任务记录。")
-                    result = agent.send_now(job_id=data["id"])
+                    result = agent.send_now(job_id=data["id"],original=data.get("original"),version=data.get("version") or "",
+                                              target=data.get("target",""),title_key=data.get("titleKey",""),**auth)
                 else:
                     if data.get("rotate"):
                         raise ValueError("轮换任务请使用定时计划。")
                     config, _ = fields(dict(data, time="now", repeat="once"))
                     result = agent.send_now(target=config["target"], message=config["message"],
-                                            mention=config["mention"])
+                                              mention=config["mention"], title_key=data.get("titleKey",""),**auth)
                 self.immediate[key] = result
             return dict(self.immediate[key])
         if action == "add":
@@ -203,21 +250,36 @@ class Controller:
                 raise ValueError("请重新预览任务。")
             if key not in self.created:
                 config, _ = fields(data)
+                if data.get("titleKey"):
+                    config["title_key"]=data["titleKey"]
                 target, message = config.pop("target"), config.pop("message")
                 if self.closed:
                     raise ValueError("连接已结束。")
                 self.created[key] = self.create(target, message, config)
             return {"ids": self.created[key]}
-        if action == "list":
+        if action in ("edit","delete"):
+            return {"id":change_record(action,data,self.ensure_worker)}
+        if action == "editData":
             with closing(agent.database()) as conn:
-                jobs = conn.execute("""SELECT id,target,due,status,mention,rotation_id,last_result,cron,message,
-                    repeat_seconds FROM jobs ORDER BY status IN ('pending','sending') DESC,
-                    CASE WHEN status IN ('pending','sending') THEN due END, id DESC LIMIT 150""")
-                return {"jobs": [dict(row, due=stamp(row["due"]), canSend=agent.can_send_now(row),
-                                      message=row["message"] if agent.can_send_now(row) else "") for row in jobs]}
+                row=conn.execute("SELECT * FROM jobs WHERE id=?", (data.get("id"),)).fetchone()
+                if not row or agent.job_version(row)!=data.get("version") or row["status"] not in ("pending","failed","canceled"):
+                    raise ValueError("记录已变化，请刷新。")
+                return {"job":job_view(row)}
+        if action == "list":
+            size, page = data.get("size",150), data.get("page",1)
+            if type(size) is not int or type(page) is not int or not 1<=size<=150 or page<1:
+                raise ValueError("手机端每页可显示 1 至 150 条。")
+            with closing(agent.database()) as conn:
+                total = conn.execute("SELECT count(*) FROM jobs").fetchone()[0]
+                page = min(page,max(1,(total+size-1)//size))
+                jobs = conn.execute("""SELECT * FROM jobs ORDER BY status IN ('pending','sending') DESC,
+                    CASE WHEN status IN ('pending','sending') THEN due END, id DESC LIMIT ? OFFSET ?""",
+                    (size,(page-1)*size))
+                return {"jobs":[job_view(row,phone=True) for row in jobs], "total":total, "page":page}
         if action == "cancel" and type(data.get("id")) is int:
             with closing(agent.database()) as conn:
-                count = (agent.cancel_rotation if data.get("rotation") else agent.cancel_job)(conn, data["id"])
+                count = (agent.cancel_rotation(conn, data["id"]) if data.get("rotation")
+                         else agent.cancel_job(conn, data["id"],data.get("version") or ""))
             return {"info": f"已取消 {int(count)} 项待发任务。"}
         if action == "logout":
             self.expiry = 0
@@ -251,7 +313,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Referrer-Policy", "no-referrer")
-        self.send_header("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
+        self.send_header("Content-Security-Policy", "default-src 'none'; img-src data:; script-src 'self'; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
         self.end_headers()
         self.wfile.write(body)
 

@@ -14,6 +14,12 @@
     微信定时助手
   </div>
   <div class="row topActions">
+    <nav class="modeNav"><button id="webMode" class="flat" data-op hidden><i data-icon="file"></i><span id="webCaption">返回电脑版</span></button>
+    <button id="mainTray" class="flat" aria-pressed="false" title="沿用电脑版登录，检查最小化后的聊天页或设置托盘会话" data-op>收进托盘</button>
+    <button id="traySetup" class="flat"><i data-icon="tray"></i>托盘会话<span id="linkCount" hidden></span></button>
+    <button id="replies" class="flat"><i data-icon="reply"></i>自动回复</button></nav>
+    <button id="hideAssistant" class="flat" title="收起助手，双击右下角的助手图标恢复" data-op hidden><i data-icon="tray"></i>收起助手</button>
+    <button id="webStatus" class="flat" hidden><i class="dot"></i><span id="webState">未登录</span><i data-icon="down"></i></button>
     <button id="connect" class="flat"><i class="dot"></i><span id="connection">检测微信中</span><span id="route"></span><i data-icon="down"></i></button>
     <div class="vr"></div>
     <button id="phone" class="flat"><i data-icon="phone"></i>手机配对<span id="paired" hidden></span></button>
@@ -22,14 +28,17 @@
 <main class="wrap">
  <section class="card compose">
   <div class="line"><h1><i data-icon="edit"></i>新建消息</h1><button class="flat subtle small" id="reset"><i data-icon="reset"></i>重置</button></div>
+  <button id="webTip" class="webTip" hidden><i data-icon="qr"></i><span id="webTipText"></span><i data-icon="right"></i></button>
   <div class="switch" id="modes">
     <button id="fixed" aria-pressed="true"><i data-icon="user"></i>固定收件人</button>
     <button id="rotate" aria-pressed="false"><i data-icon="repeat"></i>按周轮换</button>
   </div>
   <div class="field">
-    <label for="target" id="targetTitle">收件人</label>
+    <div class="line"><label for="target" id="targetTitle">收件人</label><div class="row"><button id="lookup" class="flat small" data-op>模糊查找</button><button id="readChat" class="flat small" data-op>读取当前会话</button></div></div>
     <div class="group"><div class="input"><i data-icon="search"></i><input id="target" maxlength="120" placeholder="好友昵称、备注或群聊全名" autocomplete="off"></div>
     <button class="light" id="check" data-op>核对会话</button></div>
+    <label id="mainOption" class="tick" hidden><input type="checkbox" id="viaMain" data-op>本次核对和立即发送用主窗口</label>
+    <span id="targetHint" hidden>请填聊天标题。微信号、手机号不能用于查找好友。</span>
   </div>
   <div class="field" id="single">
     <label for="mention">群成员<span>选填</span></label>
@@ -52,6 +61,7 @@
     <div class="input" hidden id="cronInput"><input id="cron" value="0 9 * * 1-5" maxlength="100" aria-label="Cron 表达式"></div>
     <div id="freq" class="input"><select id="repeat" aria-label="重复频率"><option value="once">仅一次</option><option value="minutely">每分钟</option><option value="hourly">每小时</option><option value="daily">每天</option><option value="weekly">每周</option><option value="monthly">每月</option><option value="cron">Cron</option></select><i data-icon="down"></i></div>
    </div>
+   <div id="cronTip" hidden></div>
   </div>
   <div class="group actions">
     <button class="outline" id="send" data-op><i data-icon="send"></i>立即发送</button>
@@ -85,9 +95,19 @@
     <div class="heroText"><div class="row"><i data-icon="clock"></i>发送预览<span class="zone">北京时间</span></div>
     <div class="next"><strong id="hour">--:--</strong><span id="day"></span></div>
     <button class="flat" id="details"><span id="upcoming">正在计算时间</span><i data-icon="right"></i></button></div>
+    <div id="trayHelp" hidden role="status">
+      <div class="line"><strong><i data-icon="tray"></i><span id="trayHeading"></span></strong><button id="trayDismiss" class="flat small" aria-label="返回发送预览"><i data-icon="x"></i></button></div>
+      <p id="trayReason"></p>
+      <p id="trayGuide" hidden>下次可先点微信的「—」最小化，再点助手顶部「收进托盘」。</p>
+      <div class="row"><button class="light small" data-op id="trayRetry">重新核对</button><button class="light small" id="webTry" data-op>电脑版托盘设置</button><span id="trayKeep"></span></div>
+      <details id="trayDiagnostics" hidden>
+        <summary>查看检测明细</summary>
+        <div id="trayCounts"></div>
+      </details>
+    </div>
   </section>
   <section class="card history">
-    <div class="line histHead"><h2><i data-icon="history"></i>任务记录</h2>
+    <div class="line histHead"><h2><i data-icon="history"></i><span id="historyTitle">任务记录</span></h2>
      <div class="input search"><i data-icon="search"></i><input type="search" placeholder="搜索会话或消息" id="search" aria-label="搜索任务"></div>
     </div>
     <div class="tabs" id="tabs"></div>
@@ -96,12 +116,12 @@
       <div id="rows"></div>
       <div id="empty" hidden></div>
     </div>
-    <div class="bottom"><span id="total"></span><div class="row"><button class="pager" id="prev" aria-label="上一页"><i data-icon="left"></i></button><span id="page"></span><button class="pager" id="next" aria-label="下一页"><i data-icon="right"></i></button></div></div>
+    <div class="bottom"><div class="row"><span id="total"></span><div id="pageSizes"></div></div><div class="row"><button class="pager" id="prev" aria-label="上一页"><i data-icon="left"></i></button><span id="page"></span><button class="pager" id="next" aria-label="下一页"><i data-icon="right"></i></button></div></div>
   </section>
  </div>
 </main>
 <dialog id="panel"><div class="line modalTitle"><h2 id="heading"></h2><button class="flat close" aria-label="关闭" id="close"><i data-icon="x"></i></button></div><div id="body"></div></dialog>
-<dialog id="confirm"><h2 id="question"></h2><div id="summary"></div><div class="group"><button class="outline" id="no">返回</button><button class="primary" id="yes">确认</button></div></dialog>
+<dialog id="confirm"><h2 id="question"></h2><img id="confirmTitle" hidden alt="已选微信聊天标题"><div id="summary"></div><div class="group"><button class="outline" id="no">返回</button><button class="primary" id="yes">确认</button></div></dialog>
 <div id="toast" role="status" hidden></div>
 <script>/*APP*/</script>
 </body></html>

@@ -14,6 +14,7 @@ from tkinter import filedialog, messagebox, ttk
 
 import wechat_agent as agent
 import wechat_mobile as mobile
+import wechat_reply
 
 
 STATUS = {
@@ -118,7 +119,8 @@ class App:
             variable.trace_add("write", self.preview)
         self.update_fields()
         self.refresh()
-        self.show_login()
+        self.enter()
+        self.probe()
 
     def build(self):
         style = ttk.Style(self.root)
@@ -250,7 +252,7 @@ class App:
         card.place(relx=.02, rely=.53, anchor="w", relwidth=.55)
         self.build_phone(page)
         ttk.Label(card, text="1   登录电脑版微信", style="Section.TLabel").pack(anchor="w")
-        ttk.Label(card, text="在微信官方窗口扫码或用手机确认登录。已登录时，助手会自动识别聊天窗口。",
+        ttk.Label(card, text="已登录可直接管理任务。需要登录时，在微信官方窗口扫码或用手机确认。",
                   style="Hint.TLabel", wraplength=510).pack(anchor="w", pady=(8, 14))
         login_actions = ttk.Frame(card)
         login_actions.pack(fill="x")
@@ -323,7 +325,8 @@ class App:
             return
         self.ip.set(selected)
         try:
-            self.phone = mobile.Controller(selected, self.create_job, self.launch_from_phone)
+            self.phone = mobile.Controller(selected, self.create_job, self.launch_from_phone,
+                                           replies=self.replies, ensure_worker=install_background)
         except (OSError, ValueError) as exc:
             self.mobile_status.set(f"无法开启手机连接。{exc}")
             return
@@ -506,7 +509,7 @@ class App:
     def update_fields(self, *_):
         rotating = self.mode.get() == "按周轮换"
         cron = not rotating and self.frequency.get() == "Cron 表达式"
-        self.target_label.configure(text="群聊全名" if rotating else "好友昵称、备注或群聊全名")
+        self.target_label.configure(text="群聊全名" if rotating else "聊天标题（备注或昵称，非微信号）")
         self.member_label.configure(text="按周 @ 群成员（每行一个群昵称）" if rotating else "@ 群成员（选填一位群昵称）")
         self.time_label.configure(text="分 时 日 月 周" if cron else "首次发送（北京时间）")
         soon = self.when.get() == "尽快发送" and not cron
@@ -655,6 +658,22 @@ class App:
         self.watch(self.pool.submit(self.create_job, target, content, config), self.created)
 
     @staticmethod
+    def update_worker():
+        with closing(agent.database()), agent.worker_lock() as acquired:
+            if not acquired:
+                raise ValueError("后台任务正在执行，请稍后重试。")
+            install_background()
+        return "已更新本机后台程序，原计划保持不变。"
+
+    @staticmethod
+    def replies(data):
+        return wechat_reply.manage(data, install_background)
+
+    @staticmethod
+    def ensure_worker():
+        install_background()
+
+    @staticmethod
     def create_job(target, content, config):
         install_background()
         with closing(agent.database()) as conn:
@@ -797,17 +816,14 @@ class App:
         self.connected = code == 0
         if self.connected:
             self.check_self.state(["!disabled"])
-        self.open_button.configure(text="切换到已登录的微信" if self.connected else
-                                   ("打开微信 · 恢复窗口" if "窗口已隐藏" in detail else "跳转微信登录 / 扫码"))
-        self.connection.set("微信已连接" if self.connected else "微信未就绪")
-        self.login_status.set("已登录 · 微信聊天窗口可用" if self.connected else detail)
+        self.open_button.configure(text="手动打开微信" if self.connected else "跳转微信登录 / 扫码")
+        self.connection.set("微信运行中" if self.connected else "微信未就绪")
+        self.login_status.set(detail)
         self.feedback.set(self.login_status.get())
         if self.connected and self.test_result not in ("sent", "review", "submitted"):
             self.test_button.state(["!disabled"])
         if self.connected and self.test_result == "submitted":
             self.verify_test.state(["!disabled"])
-        if not self.connected and self.login_page.winfo_manager():
-            self.schedule_probe()
 
     def watch(self, task, finished):
         if task.done():
@@ -826,6 +842,7 @@ def main():
     if sys.argv[1:] == ["--run-agent"]:
         with closing(agent.database()) as conn:
             agent.run(conn)
+            wechat_reply.poll(conn)
     elif sys.argv[1:] == ["--install-background"]:
         install_background()
     elif sys.argv[1:] == ["--test-self"]:

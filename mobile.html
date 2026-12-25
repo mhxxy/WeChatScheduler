@@ -35,9 +35,26 @@ nav .active{background:white;color:#075b46;box-shadow:0 2px 5px #1233}
 #preview{white-space:pre-line;background:#edf7f2;color:#144c3d;font-size:15px;border-radius:12px;padding:14px;margin-top:14px;overflow-wrap:anywhere}
 .row{padding:14px 0;border-bottom:1px solid #e1eae6;overflow-wrap:anywhere}
 .row button{font-size:14px;padding:7px 12px;color:#a93d2f;margin-right:8px}
+.row .cronReadout{margin:5px 0 8px;padding:2px 0;color:#496975;font-size:13px}
 #check,#refresh{font-size:14px;padding:6px 10px;flex:none}
+#lookup{font-size:14px;padding:6px 8px;flex:none}
+#found{background:#edf8f4;padding:10px;border-radius:10px}
+#found img{max-width:100%;display:block;margin:8px 0;border-radius:6px}
 [hidden]{display:none!important}
 @media(max-width:365px){.card{padding:14px}main{padding:0 10px 40px}button,a{padding:9px 10px;font-size:15px}}
+nav button{padding-inline:3px}
+/*REPLY*/
+/*JOBS*/
+#mobilePaging{display:flex;align-items:center;flex-wrap:wrap;gap:6px;justify-content:space-between;margin:12px 0}
+#mobilePaging button{padding:4px 10px}
+.row .phoneManage{margin-top:9px;display:flex;flex-wrap:wrap;gap:6px}
+.phoneManage button{font-size:13px;padding:5px 10px;flex:1;margin:0}
+.phoneManage .removeRecord{color:#ab4235}
+#recipientDialog{width:min(440px,92vw);border:none;border-radius:16px;color:#142f28;padding:18px}
+#recipientDialog::backdrop{background:#16383266}
+#recipientDialog img{display:block;width:100%;border-radius:8px;margin-top:12px}
+#recipientDialog p{white-space:pre-wrap;overflow-wrap:anywhere;margin:12px 0}
+#acceptRecipient{background:#087457;color:white}
 </style>
 <script src="/nacl.js" defer></script>
 <script src="/app.js" defer></script>
@@ -55,12 +72,14 @@ nav .active{background:white;color:#075b46;box-shadow:0 2px 5px #1233}
 <p id="tip" class="note">请用手机微信扫描电脑上微信官方窗口中的登录码，或在手机上确认。跳转无响应时请手动打开微信。</p>
 <button id="probe">重新检测</button>
 </section>
-<nav><button id="new" class="active">新建任务</button><button id="history">任务记录</button></nav>
+<nav><button id="new" class="active">新建任务</button><button id="history">任务记录</button><button id="replies">自动回复</button></nav>
+<section id="replyHost" class="card" hidden></section>
 <section id="compose" class="card">
-<div class="flex"><h2>收件人</h2><button id="check">核对会话</button></div>
+<div class="flex"><h2>收件人</h2><button id="lookup">模糊查找</button><button id="check">核对会话</button></div>
 <label for="target">好友昵称、备注或群聊全名</label>
 <input id="target" autocomplete="off" maxlength="120" placeholder="填写微信聊天顶部显示的名称">
-<small>无备注时填完整昵称。有同名好友时，建议先设置唯一备注。核对会话只会打开电脑微信。</small>
+<small>可输入至少两个字后点「模糊查找」。请勿填微信号或手机号。同名好友请先设置唯一备注。</small>
+<div id="found" hidden><small id="foundName"></small><img id="foundImg" alt="微信聊天标题原图"><div class="flex"><button id="rejectChat">取消</button><button id="useChat">选用该会话</button></div></div>
 <label for="mode">提醒方式</label>
 <select id="mode"><option value="normal">好友或群聊</option><option value="mention">群内 @ 一位成员</option><option value="rotate">按周轮换 @ 成员</option></select>
 <div id="single" hidden><label for="mention">群成员完整昵称</label><input id="mention" maxlength="100" placeholder="例如 小林"></div>
@@ -74,13 +93,16 @@ nav .active{background:white;color:#075b46;box-shadow:0 2px 5px #1233}
 <option value="once">仅一次</option><option value="minutely">每分钟</option><option value="hourly">每小时</option><option value="daily">每天</option><option value="weekly">每周</option><option value="monthly">每月</option><option value="cron">Cron 表达式</option></select></div>
 <div id="timing"><label for="when">首次发送 · 北京时间</label><input id="when" type="datetime-local">
 <label><input id="soon" type="checkbox"> 尽快发送（下次队列检查）</label></div>
-<div id="expression" hidden><label for="cron">分 时 日 月 周 · 北京时间</label><input id="cron" value="0 9 * * 1-5" maxlength="100"><small>例如 0 9 * * 1-5 表示周一至周五上午 9 点。</small></div>
+<div id="expression" hidden><label for="cron">分 时 日 月 周 · 北京时间</label><input id="cron" value="0 9 * * 1-5" maxlength="100"><div id="cronTip"></div></div>
 <div id="preview" hidden></div>
 <button class="primary" id="submit">预览定时计划</button>
 </section>
 <section id="records" class="card" hidden><div class="flex"><h2>任务记录</h2><button id="refresh">刷新</button></div>
-<small>北京时间 · 优先显示待发任务，最多 150 条</small><div id="jobs"></div></section>
-<small>手机只管理计划，消息由电脑上的微信发送。断开手机不会取消已创建的任务。</small>
+<small>北京时间 · 优先显示待发任务</small>
+<div id="mobilePaging"><div id="pageSizes"></div><button id="prevPage" aria-label="上一页">‹</button><span id="jobPage"></span><button id="nextPage" aria-label="下一页">›</button></div>
+<div id="jobs"></div></section>
+<small>消息由电脑微信发送。断开手机不会取消定时任务或停用自动回复。</small>
 </div>
 </main>
+<dialog id="recipientDialog"><h2>核对收件人</h2><img id="recipientImage" alt="微信标题原图"><p id="recipientText"></p><div class="flex"><button id="declineRecipient">返回</button><button id="acceptRecipient">确认</button></div></dialog>
 </body></html>

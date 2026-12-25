@@ -1,0 +1,43 @@
+#mainTray,#webMode{color:#fff;background:#00865f;box-shadow:0 2px 5px #0b644218}
+#mainTray:hover,#webMode:hover{background:#007855}
+#webMode[aria-pressed=true]{color:#226651;background:white}
+#pcManual{margin:7px auto 0;font-size:12px;color:#3b655c;padding:4px 7px}
+#optionalWeb{font-size:13px;color:#5a7080;margin-top:5px}
+#pcHint{font-size:13px;line-height:1.7;padding:12px 14px;margin-bottom:14px;border-radius:11px;background:#eef8f5;color:#175746}
+#webStatus{gap:10px}
+.usingWeb .topActions .vr{display:none}
+.webTip{width:100%;padding:10px 13px;color:#88570a;background:#fff6e4;font-size:13px;justify-content:flex-start}
+.webTip.available{color:#11674e;background:#e6f8f0}
+#webTipText{overflow:hidden;text-overflow:ellipsis;text-align:left;flex:1}
+.usingWeb .compose{gap:clamp(9px,1.6vh,19px)}
+.usingWeb .grow{min-height:81px}
+#webCard{padding:16px;margin-bottom:16px;border-radius:14px;color:#0a5e47;background:linear-gradient(115deg,#e7faf2,#cef4e7);line-height:1.7}
+#webCard.warning{background:#fff5df;color:#88570a}
+#webName{font-size:17px;overflow-wrap:anywhere}
+#webInfo,#webHealth{font-size:13px}
+#webInfo{margin-top:5px}
+.webSteps{display:grid;grid-template-columns:25px 1fr;gap:14px 12px;margin:20px 0 4px}
+.webSteps b{display:flex;align-items:center;justify-content:center;font-size:13px;border-radius:50%;color:#007659;background:#e5f7ef;width:25px;height:25px}
+.webSteps p,dialog .webFine{font-size:13px;line-height:1.65;margin:4px 0 0}
+dialog .webFine{margin:12px 0 0;color:#566e79}
+#webMatches{max-height:55vh;overflow:auto}
+.pcTrayOptions{display:grid;gap:12px}
+.pcTrayOptions>div{border:1px solid var(--edge);padding:15px 16px;border-radius:13px}
+.pcTrayOptions>div:first-child{border-color:#c1eadc;background:#f4fcf8}
+.pcTrayOptions strong{font-size:15px}
+.pcTrayOptions p,#pcResult{font-size:13px;line-height:1.68;margin:5px 0 0}
+.pcTrayOptions button.full{height:37px;margin-top:10px}
+#pcResult{background:#fff6e6;color:#855817;border-radius:10px;padding:10px 13px;margin-top:10px}
+#pcReturn.full,#webFallback:not([hidden])~#webEnter{margin-top:6px;height:30px;font-size:13px;color:#14684e}
+#webFallback .webFine{text-align:center;font-size:12px}
+#webPC.full{margin:9px 0 0}
+#webCard.warning #webInfo{color:#734800}
+.webMatch{justify-content:flex-start;width:100%;padding:12px;gap:12px;border-top:1px solid #ebf0f3;text-align:left;font-size:13px}
+.webMatch:not(:disabled):hover{background:#eefaf5;color:#007653}
+.webMatch>span:nth-child(2){display:grid;flex:1;white-space:normal;overflow-wrap:anywhere;gap:2px}
+.webMatch b{font-size:15px}
+.webMatch small{color:#607988;font-size:13px}
+#trayHelp .row{gap:6px}
+@media(max-width:1155px){.modeNav .flat{padding-inline:7px}.topActions{gap:6px}.modeNav i,.topActions .vr{display:none}.topActions>.flat{padding-inline:7px}}
+@media(max-width:1030px){.brand{font-size:17px;gap:7px}.modeNav .flat,.topActions>.flat{padding-inline:5px}.topActions{font-size:13px}.brand svg{width:31px}.topActions{gap:3px}}
+@media(max-width:960px){.modeNav .flat,.topActions>.flat{padding-inline:4px}.topActions{font-size:12px}.brand{font-size:16px}}

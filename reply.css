@@ -1,0 +1,83 @@
+#replyHost{font-size:14px;line-height:1.55;overflow-wrap:anywhere}
+#replyHost .ra-note{font-size:13px;color:#41665c;background:#edf8f4;padding:12px 14px;border-radius:11px;margin:14px 0}
+#replyHost .ra-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:12px}
+#replyHost button{border:1px solid #d5e2de;color:#295046;background:white;font-size:14px;font-weight:500;padding:8px 13px;line-height:1.45;border-radius:9px}
+#replyHost button:hover{background:#edf8f4}
+#replyHost .ra-main{background:#00855e;border-color:#00855e;color:white;flex:1}
+#replyHost .ra-warn{color:#ae3d2a}
+#replyHost .ra-rule{border:1px solid #dfe9e6;border-radius:12px;margin:14px 0;padding:14px}
+#replyHost .ra-state{color:#596e76;float:right;font-size:12px;padding:2px 8px;background:#edf1f4;border-radius:12px}
+#replyHost .ra-state.on{background:#dcf6eb;color:#006d4c}
+#replyHost strong{font-size:15px}
+#replyHost small{color:#596e76;font-size:13px;display:block;margin:6px 0}
+#replyHost label{display:block;margin:13px 0 5px;font-size:14px;font-weight:550}
+#replyHost input,#replyHost select{display:block;background:white;border:1px solid #d7e1e5;border-radius:9px;width:100%;padding:10px;font:inherit;min-height:41px}
+#replyHost input:focus,#replyHost select:focus{outline:2px solid #70d7b6}
+#replyHost .ra-grid{display:grid;grid-template-columns:1fr 1.4fr;gap:10px}
+#replyHost .ra-grid>div{min-width:0}
+#replyHost .ra-timefield{display:flex;gap:6px;align-items:stretch}
+#replyHost #raCooldown{flex:1;min-width:0;width:0;font-variant-numeric:tabular-nums}
+#replyHost #raNoCooldown{flex:none;min-height:0;height:auto;font-size:13px;padding:5px 10px;color:#087550;border-color:#cae8dc;background:#f3fbf8;white-space:nowrap}
+#replyHost #raNoCooldown:hover,#replyHost #raNoCooldown.selected{border-color:#37ad87;background:#dcf6eb}
+#replyHost #raCooldownHelp{margin:10px 0 4px;padding:10px 12px;border-radius:10px;background:#f0f7f4;color:#44635a;font-size:13px;line-height:1.55;font-variant-numeric:tabular-nums}
+#replyHost #raCooldownRule{display:block;margin-bottom:3px;font-weight:600;color:#10593f}
+#replyHost #raCooldownHelp.invalid{background:#fff2ed;color:#8b3924}
+#replyHost #raCooldownHelp.invalid b{color:inherit}
+#replyHost #raCooldown[aria-invalid=true]{border-color:#cd644b;outline-color:#edaa98}
+#replyHost .ra-policy{color:#346858}
+#replyHost .ra-wait{color:#86510c;background:#fff5e3;padding:6px 10px;border-radius:8px}
+@media(max-width:430px){#replyHost .ra-grid{grid-template-columns:1fr 1.8fr}#replyHost #raNoCooldown{font-size:12px;padding-inline:7px}}
+@media(max-width:350px){#replyHost .ra-grid{grid-template-columns:1fr}}
+#replyHost .ra-error{color:#ae3d2a}
+#replyHost .ra-ok{color:#006d4c}
+#replyHost details{margin:12px 0;padding:9px 12px;background:#f5f8fa;border-radius:9px}
+#replyHost summary{cursor:pointer;color:#335560}
+#replyHost .ra-answer{margin:9px 0;padding:10px 12px;border-radius:9px;background:#f4f7f9}
+dialog #replyHost label{margin-top:9px}
+dialog #replyHost input,dialog #replyHost select{min-height:36px;padding:7px 10px}
+dialog #replyHost #raTest{margin-top:7px}
+dialog #replyHost details{margin:9px 0}
+#replyHost #raResult:not(:empty){color:#006d4c;margin-top:6px;font-weight:550}
+#replyHost #raEditor{position:sticky;bottom:0;background:white;padding:4px 0}
+#replyHost .ra-target{display:flex;align-items:baseline;justify-content:space-between}
+#replyHost #raFind{color:#00855e;border:none;padding:0 2px;font-size:13px}
+#replyHost #raFound img{display:block;max-width:100%;border-radius:8px}
+#replyHost .ra-intro,.ra-sandbox{background:radial-gradient(ellipse at 90% 20%,#c8f4e0,transparent 67%),linear-gradient(100deg,#ebfaf1,#def8ee);border:1px solid #ceefdf;border-radius:15px;padding:18px 21px}
+.ra-intro,.ra-toolbar,.ra-nums,#raTabs{display:flex;align-items:center;justify-content:space-between;gap:12px}
+#replyHost .ra-intro h3{font-size:20px;margin:5px 0 11px;letter-spacing:-.3px;color:#123d31}
+.ra-kicker{font-weight:600;font-size:12px;color:#007652;letter-spacing:.3px}
+.ra-nums{justify-content:start;gap:19px;font-size:13px;color:#416456}
+.ra-nums b{color:#076749;font-size:18px}
+.ra-mini{min-width:220px;margin-right:12px}
+.ra-mini span,.ra-chat div{display:block;margin:9px 0;background:white;border-radius:4px 13px 13px;padding:9px 13px;font-size:13px;width:fit-content;max-width:92%;color:#173f34;box-shadow:0 2px 8px #0a70430c}
+.ra-mini span+span,#raBubble{background:#92edac;margin-left:auto;border-radius:13px 4px 13px 13px}
+#replyHost .ra-toolbar .ra-actions{margin:0;gap:7px}
+.ra-toolbar{margin:14px 0 9px;flex-wrap:wrap}
+#replyHost #raTabs button{border:0;border-radius:0;border-bottom:2px solid transparent;padding:8px 1px;color:#607470;background:transparent}
+#replyHost #raTabs button.ra-active{color:#008256;border-color:#08af74;font-weight:650}
+#replyHost .ra-main{flex:initial;background:#069861;border-color:#069861;color:white}
+#replyHost .ra-main:hover{background:#057949;color:white}
+#replyHost .ra-answer{background:#f3f8f5;color:#23473d;border-left:3px solid #80dfb4}
+#replyHost .ra-linked{color:#007854;font-size:12px;margin-left:10px}
+#replyHost .ra-local{color:#926027}
+#replyHost .ra-trial,#replyHost .ra-state.trial{color:#805007;background:#fff1ce}
+.ra-empty{border:1px dashed #c8ded5;text-align:center;padding:32px 12px;border-radius:13px}
+#replyHost .ra-empty button{margin:16px auto 0}
+#replyHost .ra-note{margin-bottom:0}
+.ra-compose{display:grid;grid-template-columns:minmax(0,1.04fr) minmax(0,1fr);gap:22px;margin:0 0 16px}
+#replyHost .ra-chat{padding:15px 0 5px;max-height:220px;overflow:auto}
+.ra-chat span{font-size:12px;color:#63766c}
+#replyHost .ra-sandbox details{background:#ffffffb8;margin-bottom:0}
+#replyHost .ra-event{display:grid;grid-template-columns:95px minmax(95px,.8fr) 64px minmax(110px,2fr);gap:10px;font-size:13px;padding:14px 0;border-bottom:1px solid #e4eee9;align-items:baseline}
+#replyHost .ra-event strong{font-size:14px}
+.ra-event time{color:#60756e;font-size:12px}
+.ra-event b{color:#007451}
+#raStatus:not(:empty){padding:9px 0;font-size:13px}
+#replyHost #raEditor{justify-content:flex-end;box-shadow:0 -6px 12px #fff}
+#replyHost #raSave{min-width:128px}
+@media(max-width:730px){.ra-compose{grid-template-columns:1fr;gap:14px}.ra-mini{display:none}#replyHost .ra-intro h3{font-size:16px}.ra-nums{gap:8px;flex-wrap:wrap}.ra-nums b{font-size:15px}#replyHost .ra-event{grid-template-columns:1fr 1fr auto;gap:3px}.ra-event span{grid-column:1/-1}#replyHost button{padding:7px 10px}.ra-sandbox,#replyHost .ra-intro{padding:14px}.ra-compose section{min-width:0}}
+
+#replyHost .ra-source{background:#f0f6fb;color:#385670;padding:9px 12px;border-radius:9px;margin:10px 0}
+#replyHost .ra-pending{color:#935a15}
+#replyHost .ra-connect{background:#e4f7ee;border-color:#bde9d5;color:#00674b;font-weight:600}
+#replyHost .ra-connect:hover{background:#d2f4e5}
